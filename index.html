@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Eshshak Zakaz Sayti</title>
+   
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script
+      type="module"
+      src="https://cdn.jsdelivr.net/npm/lucide@0.258.0/dist/lucide.esm.js"
+    ></script>
+    <style>
+     
+      .emoji {
+        font-size: 3rem;
+      }
+    </style>
+  </head>
+  <body class="antialiased bg-amber-50 min-h-screen">
+    <div id="app"></div>
+
+    <script>
+      (function () {
+        // --- Data & State ---
+        const ADMIN_CODE = "2025";
+        const STORAGE_KEY = "eshshak-orders";
+
+        const eshshaklar = [
+          {
+            id: 1,
+            name: "Klassik Eshshak",
+            price: 150000,
+            image: "🫏",
+            description: "Oddiy va chiroyli eshshak",
+          },
+          {
+            id: 2,
+            name: "Sport Eshshak",
+            price: 200000,
+            image: "🐴",
+            description: "Tez yuradigan sport eshshak",
+          },
+          {
+            id: 3,
+            name: "Kichkina Eshshak",
+            price: 100000,
+            image: "🦓",
+            description: "Bolalar uchun kichik eshshak",
+          },
+          {
+            id: 4,
+            name: "Premium Eshshak",
+            price: 300000,
+            image: "🦄",
+            description: "Eng zo'r premium eshshak",
+          },
+        ];
+
+        let state = {
+          currentView: "home", // home | cart | admin-login | admin
+          isAdminLoggedIn: false,
+          adminCodeInput: "",
+          orders: [],
+          cart: [],
+          orderForm: { name: "", phone: "", address: "", city: "" },
+        };
+
+        // --- Storage helpers ---
+        function loadOrders() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            state.orders = raw ? JSON.parse(raw) : [];
+          } catch (e) {
+            state.orders = [];
+          }
+        }
+        function saveOrders() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.orders));
+          } catch (e) {
+            console.error("Storage error", e);
+          }
+        }
+
+        // --- Cart helpers ---
+        function addToCart(esh) {
+          const existing = state.cart.find((i) => i.id === esh.id);
+          if (existing) {
+            existing.quantity += 1;
+          } else {
+            state.cart.push({ ...esh, quantity: 1 });
+          }
+          renderApp();
+        }
+        function removeFromCart(id) {
+          state.cart = state.cart.filter((i) => i.id !== id);
+          renderApp();
+        }
+        function updateQuantity(id, change) {
+          state.cart = state.cart
+            .map((i) => {
+              if (i.id === id) {
+                const q = i.quantity + change;
+                return q > 0 ? { ...i, quantity: q } : null;
+              }
+              return i;
+            })
+            .filter(Boolean);
+          renderApp();
+        }
+        function getTotalPrice() {
+          return state.cart.reduce((s, it) => s + it.price * it.quantity, 0);
+        }
+
+        // --- Order submit ---
+        function handleOrderSubmit() {
+          if (state.cart.length === 0) {
+            alert("Savatingiz bo'sh!");
+            return;
+          }
+          const f = state.orderForm;
+          if (!f.name || !f.phone || !f.address || !f.city) {
+            alert("Iltimos, barcha maydonlarni to'ldiring!");
+            return;
+          }
+          const newOrder = {
+            id: Date.now(),
+            ...f,
+            items: JSON.parse(JSON.stringify(state.cart)),
+            totalPrice: getTotalPrice(),
+            date: new Date().toLocaleString("uz-UZ"),
+            status: "Yangi",
+          };
+          state.orders.push(newOrder);
+          saveOrders();
+          alert("Zakaz muvaffaqiyatli qabul qilindi!");
+          state.cart = [];
+          state.orderForm = { name: "", phone: "", address: "", city: "" };
+          state.currentView = "home";
+          renderApp();
+        }
+
+        // --- Admin login / actions ---
+        function handleAdminLogin() {
+          if (state.adminCodeInput === ADMIN_CODE) {
+            state.isAdminLoggedIn = true;
+            state.currentView = "admin";
+          } else {
+            alert("Noto'g'ri kod!");
+          }
+          state.adminCodeInput = "";
+          renderApp();
+        }
+        function handleAdminLogout() {
+          state.isAdminLoggedIn = false;
+          state.currentView = "home";
+          renderApp();
+        }
+        function deleteOrder(orderId) {
+          if (!confirm("Zakazni o'chirmoqchimisiz?")) return;
+          state.orders = state.orders.filter((o) => o.id !== orderId);
+          saveOrders();
+          renderApp();
+        }
+
+        // --- Render helpers ---
+        const appEl = document.getElementById("app");
+
+        function renderNav() {
+          return `
+        <nav class="bg-amber-600 text-white p-4 shadow-lg">
+          <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold flex items-center gap-2">🫏 Eshshak Zakaz</h1>
+            <div class="flex gap-4">
+              <button id="nav-cart" class="flex items-center gap-2 bg-amber-700 px-4 py-2 rounded-lg hover:bg-amber-800 transition">
+                🧺 Savat (${state.cart.length})
+              </button>
+              <button id="nav-admin" class="flex items-center gap-2 bg-amber-700 px-4 py-2 rounded-lg hover:bg-amber-800 transition">
+                🔒 Admin
+              </button>
+            </div>
+          </div>
+        </nav>
+      `;
+        }
+
+        function renderHome() {
+          return `
+        <div class="min-h-screen bg-gradient-to-br from-amber-50 to-orange-100">
+          ${renderNav()}
+          <div class="container mx-auto p-6">
+            <h2 class="text-3xl font-bold text-amber-800 mb-6 text-center">Eshshaklarni tanlang</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              ${eshshaklar
+                .map(
+                  (esh) => `
+                <div class="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition">
+                  <div class="text-center mb-4 emoji">${esh.image}</div>
+                  <h3 class="text-xl font-bold text-amber-800 mb-2">${
+                    esh.name
+                  }</h3>
+                  <p class="text-gray-600 mb-4">${esh.description}</p>
+                  <p class="text-2xl font-bold text-amber-600 mb-4">${esh.price.toLocaleString()} so'm</p>
+                  <button data-add="${
+                    esh.id
+                  }" class="w-full bg-amber-600 text-white py-2 rounded-lg hover:bg-amber-700 transition">Savatga qo'shish</button>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function renderCart() {
+          return `
+        <div class="min-h-screen bg-gradient-to-br from-amber-50 to-orange-100 p-6">
+          <div class="container mx-auto max-w-4xl">
+            <div class="bg-white rounded-xl shadow-lg p-6">
+              <div class="flex justify-between items-center mb-6">
+                <h2 class="text-3xl font-bold text-amber-800">Savat</h2>
+                <div class="flex gap-2">
+                  <button id="back-home" class="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition">Orqaga</button>
+                </div>
+              </div>
+
+              ${
+                state.cart.length === 0
+                  ? `
+                <p class="text-center text-gray-600 py-8">Savatingiz bo'sh</p>
+              `
+                  : `
+                <div class="space-y-4 mb-6">
+                  ${state.cart
+                    .map(
+                      (item) => `
+                    <div class="flex items-center justify-between border-b pb-4">
+                      <div class="flex items-center gap-4">
+                        <span class="text-4xl">${item.image}</span>
+                        <div>
+                          <h3 class="font-bold text-amber-800">${item.name}</h3>
+                          <p class="text-gray-600">${item.price.toLocaleString()} so'm</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2">
+                          <button data-qdec="${
+                            item.id
+                          }" class="bg-gray-300 px-3 py-1 rounded hover:bg-gray-400">-</button>
+                          <span class="font-bold">${item.quantity}</span>
+                          <button data-qinc="${
+                            item.id
+                          }" class="bg-gray-300 px-3 py-1 rounded hover:bg-gray-400">+</button>
+                        </div>
+                        <button data-rem="${
+                          item.id
+                        }" class="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600">O'chirish</button>
+                      </div>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>
+
+                <div class="border-t pt-4 mb-6">
+                  <p class="text-2xl font-bold text-amber-800 text-right">Jami: ${getTotalPrice().toLocaleString()} so'm</p>
+                </div>
+
+                <div class="space-y-4">
+                  <h3 class="text-xl font-bold text-amber-800 mb-4">Yetkazib berish ma'lumotlari</h3>
+
+                  <div>
+                    <label class="block text-gray-700 mb-2">Ismingiz</label>
+                    <input id="f-name" type="text" value="${escapeHtml(
+                      state.orderForm.name
+                    )}" class="w-full border rounded-lg px-4 py-2" placeholder="Ismingizni kiriting" />
+                  </div>
+
+                  <div>
+                    <label class="block text-gray-700 mb-2">Telefon</label>
+                    <input id="f-phone" type="tel" value="${escapeHtml(
+                      state.orderForm.phone
+                    )}" class="w-full border rounded-lg px-4 py-2" placeholder="+998 90 123 45 67" />
+                  </div>
+
+                  <div>
+                    <label class="block text-gray-700 mb-2">Shahar</label>
+                    <input id="f-city" type="text" value="${escapeHtml(
+                      state.orderForm.city
+                    )}" class="w-full border rounded-lg px-4 py-2" placeholder="Toshkent" />
+                  </div>
+
+                  <div>
+                    <label class="block text-gray-700 mb-2">Manzil</label>
+                    <textarea id="f-address" class="w-full border rounded-lg px-4 py-2" rows="3" placeholder="To'liq manzilni kiriting">${escapeHtml(
+                      state.orderForm.address
+                    )}</textarea>
+                  </div>
+
+                  <button id="confirm-order" class="w-full bg-amber-600 text-white py-3 rounded-lg hover:bg-amber-700 transition text-lg font-bold">Zakazni tasdiqlash</button>
+                </div>
+              `
+              }
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function renderAdminLogin() {
+          return `
+        <div class="min-h-screen bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center p-6">
+          <div class="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full">
+            <div class="text-center mb-6">
+              <div class="mx-auto text-amber-600 mb-4" style="font-size:48px">🔒</div>
+              <h2 class="text-2xl font-bold text-gray-800">Admin Panel</h2>
+              <p class="text-gray-600 mt-2">Kod: 2025</p>
+            </div>
+
+            <div class="space-y-4">
+              <input id="admin-code" type="password" placeholder="Maxfiy kodni kiriting" value="${escapeHtml(
+                state.adminCodeInput
+              )}" class="w-full border rounded-lg px-4 py-3" />
+              <button id="admin-login-btn" class="w-full bg-amber-600 text-white py-3 rounded-lg hover:bg-amber-700 transition font-bold">Kirish</button>
+              <button id="admin-back" class="w-full bg-gray-500 text-white py-3 rounded-lg hover:bg-gray-600 transition">Orqaga</button>
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        function renderAdmin() {
+          return `
+        <div class="min-h-screen bg-gradient-to-br from-gray-800 to-gray-900 p-6">
+          <div class="container mx-auto">
+            <div class="bg-white rounded-xl shadow-2xl p-6">
+              <div class="flex justify-between items-center mb-6">
+                <h2 class="text-3xl font-bold text-amber-800 flex items-center gap-2">📦 Zakazlar Ro'yxati</h2>
+                <button id="admin-logout" class="flex items-center gap-2 bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition">Chiqish</button>
+              </div>
+
+              <div class="mb-4 text-gray-600">Jami zakazlar: ${
+                state.orders.length
+              }</div>
+
+              ${
+                state.orders.length === 0
+                  ? `
+                <p class="text-center text-gray-600 py-8">Hozircha zakazlar yo'q</p>
+              `
+                  : `
+                <div class="space-y-4">
+                  ${state.orders
+                    .slice()
+                    .reverse()
+                    .map(
+                      (order) => `
+                    <div class="border rounded-lg p-4 bg-amber-50">
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                          <p class="flex items-center gap-2 text-gray-700 mb-2">👤 <strong>Mijoz:</strong> ${escapeHtml(
+                            order.name
+                          )}</p>
+                          <p class="flex items-center gap-2 text-gray-700 mb-2">📱 <strong>Telefon:</strong> ${escapeHtml(
+                            order.phone
+                          )}</p>
+                          <p class="flex items-center gap-2 text-gray-700 mb-2">📅 <strong>Sana:</strong> ${escapeHtml(
+                            order.date
+                          )}</p>
+                        </div>
+                        <div>
+                          <p class="flex items-center gap-2 text-gray-700 mb-2">📍 <strong>Shahar:</strong> ${escapeHtml(
+                            order.city
+                          )}</p>
+                          <p class="text-gray-700 mb-2"><strong>Manzil:</strong> ${escapeHtml(
+                            order.address
+                          )}</p>
+                          <p class="text-xl font-bold text-amber-600">Jami: ${Number(
+                            order.totalPrice
+                          ).toLocaleString()} so'm</p>
+                        </div>
+                      </div>
+
+                      <div class="border-t pt-4">
+                        <h4 class="font-bold text-gray-800 mb-2">Zakaz qilingan eshshaklar:</h4>
+                        <div class="space-y-2">
+                          ${order.items
+                            .map(
+                              (item) => `
+                            <div class="flex items-center justify-between bg-white p-3 rounded">
+                              <div class="flex items-center gap-3">
+                                <span class="text-2xl">${item.image}</span>
+                                <span class="font-semibold">${escapeHtml(
+                                  item.name
+                                )}</span>
+                              </div>
+                              <div class="text-right">
+                                <p class="text-gray-600">Soni: ${
+                                  item.quantity
+                                } ta</p>
+                                <p class="font-bold text-amber-600">${(
+                                  item.price * item.quantity
+                                ).toLocaleString()} so'm</p>
+                              </div>
+                            </div>
+                          `
+                            )
+                            .join("")}
+                        </div>
+                      </div>
+
+                      <button data-del="${
+                        order.id
+                      }" class="mt-4 bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition">Zakazni o'chirish</button>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>
+              `
+              }
+            </div>
+          </div>
+        </div>
+      `;
+        }
+
+        // Escape helper
+        function escapeHtml(s) {
+          if (s == null) return "";
+          return String(s)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#039;");
+        }
+
+        // --- Main render ---
+        function renderApp() {
+          // Ensure orders loaded
+          loadOrders();
+
+          let html = "";
+          if (state.currentView === "home") html = renderHome();
+          else if (state.currentView === "cart") html = renderCart();
+          else if (state.currentView === "admin-login")
+            html = renderAdminLogin();
+          else if (state.currentView === "admin" && state.isAdminLoggedIn)
+            html = renderAdmin();
+          else html = renderHome();
+
+          appEl.innerHTML = html;
+          attachEvents();
+        }
+
+        // --- Event binding after render ---
+        function attachEvents() {
+          // Nav buttons
+          const navCart = document.getElementById("nav-cart");
+          if (navCart)
+            navCart.addEventListener("click", () => {
+              state.currentView = "cart";
+              renderApp();
+            });
+
+          const navAdmin = document.getElementById("nav-admin");
+          if (navAdmin)
+            navAdmin.addEventListener("click", () => {
+              state.currentView = "admin-login";
+              renderApp();
+            });
+
+          // Home add buttons
+          document.querySelectorAll("[data-add]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-add"));
+              const esh = eshshaklar.find((e) => e.id === id);
+              if (esh) addToCart(esh);
+            });
+          });
+
+          // Cart controls
+          document.querySelectorAll("[data-qdec]").forEach((b) =>
+            b.addEventListener("click", () => {
+              updateQuantity(Number(b.getAttribute("data-qdec")), -1);
+            })
+          );
+          document.querySelectorAll("[data-qinc]").forEach((b) =>
+            b.addEventListener("click", () => {
+              updateQuantity(Number(b.getAttribute("data-qinc")), 1);
+            })
+          );
+          document.querySelectorAll("[data-rem]").forEach((b) =>
+            b.addEventListener("click", () => {
+              removeFromCart(Number(b.getAttribute("data-rem")));
+            })
+          );
+
+          const backHome = document.getElementById("back-home");
+          if (backHome)
+            backHome.addEventListener("click", () => {
+              state.currentView = "home";
+              renderApp();
+            });
+
+          // Order form inputs
+          const fName = document.getElementById("f-name");
+          if (fName)
+            fName.addEventListener("input", (e) => {
+              state.orderForm.name = e.target.value;
+            });
+
+          const fPhone = document.getElementById("f-phone");
+          if (fPhone)
+            fPhone.addEventListener("input", (e) => {
+              state.orderForm.phone = e.target.value;
+            });
+
+          const fCity = document.getElementById("f-city");
+          if (fCity)
+            fCity.addEventListener("input", (e) => {
+              state.orderForm.city = e.target.value;
+            });
+
+          const fAddress = document.getElementById("f-address");
+          if (fAddress)
+            fAddress.addEventListener("input", (e) => {
+              state.orderForm.address = e.target.value;
+            });
+
+          const confirmOrder = document.getElementById("confirm-order");
+          if (confirmOrder)
+            confirmOrder.addEventListener("click", handleOrderSubmit);
+
+          // Admin login page
+          const adminCode = document.getElementById("admin-code");
+          if (adminCode) {
+            adminCode.addEventListener(
+              "input",
+              (e) => (state.adminCodeInput = e.target.value)
+            );
+            adminCode.addEventListener("keypress", (e) => {
+              if (e.key === "Enter") handleAdminLogin();
+            });
+          }
+          const adminLoginBtn = document.getElementById("admin-login-btn");
+          if (adminLoginBtn)
+            adminLoginBtn.addEventListener("click", handleAdminLogin);
+          const adminBack = document.getElementById("admin-back");
+          if (adminBack)
+            adminBack.addEventListener("click", () => {
+              state.currentView = "home";
+              renderApp();
+            });
+
+          // Admin area
+          const adminLogout = document.getElementById("admin-logout");
+          if (adminLogout)
+            adminLogout.addEventListener("click", handleAdminLogout);
+
+          document.querySelectorAll("[data-del]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-del"));
+              deleteOrder(id);
+            });
+          });
+        }
+
+        // Initial load
+        loadOrders();
+        renderApp();
+      })();
+    </script>
+  </body>
+</html>
